@@ -1,0 +1,63 @@
+{
+  "unit": "assigned customer",
+  "analysis": "intention to treat",
+  "bootstrap_draws": 1000,
+  "seed": 42,
+  "assigned_users": 42000,
+  "free_delivery_users": 21098,
+  "control_users": 20902,
+  "night_orders_per_user_treatment": 0.74670584889563,
+  "night_orders_per_user_control": 0.6501291742416994,
+  "night_orders_percent_lift": 14.85499781894516,
+  "night_orders_p_value": 1.6609750493178342e-10,
+  "night_orders_ci95": [
+    0.06641823374312208,
+    0.1268287660169361
+  ],
+  "night_conversion_treatment": 0.21528106929566784,
+  "night_conversion_control": 0.2117500717634676,
+  "night_conversion_p_value": 0.3772794577213896,
+  "night_variable_cm_per_user_effect": -12.477386681906783,
+  "night_variable_cm_per_user_p_value": 5.50278393640362e-48,
+  "night_variable_cm_ci95": [
+    -14.203210060834504,
+    -10.896870508261076
+  ],
+  "weekly_lift_slope": {
+    "lift_slope_per_week": -4.257947976814221,
+    "slope_p_value": 0.0021533145059901963,
+    "weeks_observed": 8,
+    "interpretation": "A slope fitted to eight weekly lifts is descriptive. It is not strong evidence of a novelty effect, because the points are few and the weekly outcomes are repeated measures on the same users."
+  },
+  "compliance": [
+    {
+      "experiment_group": "control",
+      "night_orders": 13589,
+      "share_zero_delivery_fee": 0.0,
+      "mean_delivery_fee": 25.0
+    },
+    {
+      "experiment_group": "free_delivery",
+      "night_orders": 15754,
+      "share_zero_delivery_fee": 1.0,
+      "mean_delivery_fee": 0.0
+    }
+  ],
+  "primary_uncertainty": "Percentile bootstrap of the user-level difference. The Welch or z p-value is reported alongside it.",
+  "regression_robustness": {
+    "method": "OLS with HC3 heteroskedasticity-robust standard errors",
+    "covariates": [
+      "city fixed effects",
+      "pre_orders",
+      "tenure_days_at_launch"
+    ],
+    "night_orders_unadjusted_coef": 0.09657667465393491,
+    "night_orders_adjusted_coef": 0.0968340644362969,
+    "night_orders_pct_change": 0.2665134032459714,
+    "night_orders_adjusted_p_value": 1.5002573201830987e-10,
+    "night_cm_unadjusted_coef": -12.47738668190743,
+    "night_cm_adjusted_coef": -12.478218866238365,
+    "night_cm_adjusted_p_value": 4.427753826480698e-48,
+    "interpretation": "A single baseline imbalance on signup tenure (p = 0.009) can occur by chance in a randomized split and does not by itself invalidate randomization\u2014city distribution (p = 0.492) and pre-launch orders (p = 0.826) are balanced, and night delivery fee compliance is 100%. Adjusting for city, pre-launch orders, and signup tenure leaves every substantive ITT conclusion unchanged."
+  }
+}

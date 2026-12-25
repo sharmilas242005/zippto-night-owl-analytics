@@ -1,0 +1,42 @@
+{
+  "history_start": "2026-09-28",
+  "history_end": "2026-11-22",
+  "history_days": 56,
+  "holdout_days": 14,
+  "horizon_days": 28,
+  "selected_model_total": "seasonal_naive",
+  "evaluation_total": [
+    {
+      "scope": "All cities",
+      "mae": 19.357142857142858,
+      "rmse": 27.33260742357795,
+      "wape": 0.03814215341308937,
+      "model": "seasonal_naive",
+      "holdout_days": 14
+    },
+    {
+      "scope": "All cities",
+      "mae": 22.41749721719594,
+      "rmse": 26.660495775390658,
+      "wape": 0.0441724083097457,
+      "model": "ridge_regression",
+      "holdout_days": 14
+    },
+    {
+      "scope": "All cities",
+      "mae": 23.59623418986626,
+      "rmse": 26.6983755371887,
+      "wape": 0.04649504273865272,
+      "model": "holt_winters",
+      "holdout_days": 14
+    }
+  ],
+  "forecast_orders_next_28_days": 14152.0,
+  "forecast_orders_by_week": {
+    "1": 3538.0,
+    "2": 3538.0,
+    "3": 3538.0,
+    "4": 3538.0
+  },
+  "limitations": "Only about eight post-launch weeks are available. The holdout is two of those weeks, so the model ranking is unstable. Intervals use the holdout residual scale and do not include a change in promotion, fee policy or store hours. The hourly view reapplies the historical mix within 00:00-04:00; it is not a separately validated hourly model."
+}

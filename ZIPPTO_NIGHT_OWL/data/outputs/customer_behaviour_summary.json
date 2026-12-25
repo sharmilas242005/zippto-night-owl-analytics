@@ -1,0 +1,19 @@
+{
+  "assigned_customers": 42000,
+  "night_customers": 8968,
+  "customers_with_both_night_and_day": 7740,
+  "night_repeat_rate": 0.8571587867975022,
+  "day_orders_per_night_customer": 3.4391168599464765,
+  "day_orders_per_non_night_customer": 3.437303221118915,
+  "day_gmv_per_night_customer": 1976.5446788581623,
+  "association_model": {
+    "outcome": "day orders per assigned customer since launch",
+    "night_user_coefficient": -0.03308881946720447,
+    "ci95_low": -0.08845830981875036,
+    "ci95_high": 0.02228067088434143,
+    "p_value": 0.24148137691321822,
+    "pre_launch_orders_coefficient": 0.6366825183972931,
+    "r_squared": 0.4006571181480011,
+    "reading": "The coefficient is the difference in day orders associated with being a night customer, holding pre-launch order count fixed. It is not an estimate of the causal effect of night delivery."
+  }
+}
