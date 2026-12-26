@@ -21,8 +21,14 @@ Thumbs.db
 *.key
 .streamlit/secrets.toml
 
-# Logs / temporary files
+# Logs / temporary / backup files
 *.log
 *.tmp
+*.bak
+_backup*/
 scratch/
+
+# Optional: uncomment if challenge rules forbid redistributing raw CSVs in a public repo
+# data/raw/*.csv
+# data/raw/*.json
 

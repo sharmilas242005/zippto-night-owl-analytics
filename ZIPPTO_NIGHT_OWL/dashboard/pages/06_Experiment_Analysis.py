@@ -44,7 +44,7 @@ df_ord = apply_filters(orders, flt)
 page_header(
     "Module 06 · Randomized Experiment (A/B Test)",
     "Free-Delivery Experiment: Demand Lift vs Commercial Value",
-    "Intention-to-treat evaluation across 42,000 randomized customers with bootstrap CIs and covariate-adjusted robustness checks.",
+    f"Intention-to-treat evaluation across {exp['assigned_users']:,} randomized customers with {exp['bootstrap_draws']:,}-draw percentile bootstrap CIs (seed {exp['seed']}) and covariate-adjusted robustness checks.",
 )
 
 # Full benchmark KPIs (clearly labeled ITT across all 42,000 assigned users)
@@ -90,13 +90,16 @@ if flt["cities"]:
         )
 
 callout(
-    f"<strong>Statistical Significance ≠ Commercial Value:</strong> Free delivery drives a statistically significant "
-    f"<strong>{exp['night_orders_percent_lift']:+.2f}%</strong> lift in night orders per assigned user "
+    f"<strong>Statistical Significance ≠ Business Profitability (and Frequency ≠ Conversion):</strong> "
+    f"Free delivery drives a statistically significant <strong>{exp['night_orders_percent_lift']:+.2f}%</strong> lift in night orders per assigned user "
     f"(95% CI: [{exp['night_orders_ci95'][0]:+.4f}, {exp['night_orders_ci95'][1]:+.4f}]), "
-    f"while new night conversion is <em>not</em> significant ({100*(exp['night_conversion_treatment']-exp['night_conversion_control']):+.2f} pp, p = {exp['night_conversion_p_value']:.3f}). "
-    f"Waiving the ₹25 fee cuts variable CM by <strong style='color:#DC2626;'>{fmt_inr(abs(exp['night_variable_cm_per_user_effect']), 2)}/assigned user</strong> (−31.0%), "
-    f"and weekly lift faded from <strong>{weekly.iloc[0]['percent_lift']:+.1f}% (Wk {int(weekly.iloc[0]['week_number'])})</strong> "
-    f"to <strong>{weekly.iloc[-1]['percent_lift']:+.2f}% (Wk {int(weekly.iloc[-1]['week_number'])})</strong>.",
+    f"while new night buyer conversion is <em>not</em> significant ({100*(exp['night_conversion_treatment']-exp['night_conversion_control']):+.2f} pp, p = {exp['night_conversion_p_value']:.3f}). "
+    f"Waiving the ₹25 fee cuts causal variable CM by <strong style='color:#DC2626;'>{fmt_inr(abs(exp['night_variable_cm_per_user_effect']), 2)}/assigned user</strong> (−31.0%), "
+    f"and short-term weekly lift faded from <strong>{weekly.iloc[0]['percent_lift']:+.1f}% (Wk {int(weekly.iloc[0]['week_number'])})</strong> "
+    f"to <strong>{weekly.iloc[-1]['percent_lift']:+.2f}% (Wk {int(weekly.iloc[-1]['week_number'])})</strong> — do not treat Week 9 novelty as permanent. "
+    f"<br/><span style='font-size:0.82rem;color:#64748B;'><strong>Fixed-cost note:</strong> Descriptive order-allocated night CM/user (non-causal) is "
+    f"{fmt_inr(exp.get('night_allocated_cm_descriptive_treatment', 0.0), 2, signed=True)} (treatment) vs "
+    f"{fmt_inr(exp.get('night_allocated_cm_descriptive_control', 0.0), 2, signed=True)} (control). Fixed store cost does not vary with assignment, so causal profit impact uses variable CM.</span>",
     tone="neg",
 )
 

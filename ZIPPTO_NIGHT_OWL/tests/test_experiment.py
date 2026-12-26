@@ -60,3 +60,14 @@ def test_regression_sensitivity_robustness_table():
     assert rob.loc["night_variable_contribution_per_assigned_user", "adjusted_p_value"] < 0.001
 
 
+def test_bootstrap_draws_and_allocated_cm_note():
+    with (DATA_OUTPUTS / "experiment_summary.json").open(encoding="utf-8") as f:
+        exp = json.load(f)
+    assert exp["bootstrap_draws"] >= 5000
+    assert exp["seed"] == 42
+    assert "night_allocated_cm_descriptive_treatment" in exp
+    assert "night_allocated_cm_descriptive_control" in exp
+    assert "night_allocated_cm_descriptive_note" in exp
+
+
+

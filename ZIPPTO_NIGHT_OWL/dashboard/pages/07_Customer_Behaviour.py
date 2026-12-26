@@ -65,17 +65,32 @@ u.loc[(u["flt_day_orders"] > 0) & (u["flt_night_orders"] == 0), "segment"] = "Da
 u.loc[(u["flt_night_orders"] > 0) & (u["flt_day_orders"] == 0), "segment"] = "Night only"
 u.loc[(u["flt_night_orders"] > 0) & (u["flt_day_orders"] > 0), "segment"] = "Night and day"
 
-night_u = u.loc[u["flt_night_orders"] > 0]
-non_night_u = u.loc[u["flt_night_orders"] == 0]
+all_seg_options = ["Day only", "Night only", "Night and day", "No order in slice"]
+st.sidebar.markdown('<div class="zno-sb-section" style="margin-top:0.5rem;">Customer Segment</div>', unsafe_allow_html=True)
+selected_segs = st.sidebar.multiselect(
+    "Segment Filter",
+    options=all_seg_options,
+    default=all_seg_options,
+    key="cust_seg_flt",
+)
+
+u_view = u.loc[u["segment"].isin(selected_segs)].copy() if selected_segs else u.iloc[0:0].copy()
+if u_view.empty:
+    st.warning("No customers match the selected segment filter.")
+    st.stop()
+
+night_u = u_view.loc[u_view["flt_night_orders"] > 0]
+non_night_u = u_view.loc[u_view["flt_night_orders"] == 0]
 repeat_pct = 100.0 * float((night_u["flt_night_orders"] >= 2).mean()) if len(night_u) else 0.0
 day_per_night = float(night_u["flt_day_orders"].mean()) if len(night_u) else 0.0
 day_per_other = float(non_night_u["flt_day_orders"].mean()) if len(non_night_u) else 0.0
+df_ord_view = df_ord.loc[df_ord["customer_id"].isin(set(u_view["customer_id"]))]
 
 render_kpi_row(
     [
-        {"label": "Customers (Filtered)", "value": f"{len(u):,}", "delta": f"{len(flt['cities'])} cities · {flt['exp_group']}", "tone": "neu", "icon": "users"},
-        {"label": "Night Customers", "value": f"{len(night_u):,}", "delta": f"{100*len(night_u)/len(u):.1f}% of cohort", "tone": "blue", "icon": "moon"},
-        {"label": "Night & Day Buyers", "value": f"{int((u['segment']=='Night and day').sum()):,}", "delta": "Cross-period shoppers", "tone": "pos", "icon": "check"},
+        {"label": "Customers (Filtered)", "value": f"{len(u_view):,}", "delta": f"{len(flt['cities'])} cities · {len(selected_segs)} segs", "tone": "neu", "icon": "users"},
+        {"label": "Night Customers", "value": f"{len(night_u):,}", "delta": f"{100*len(night_u)/len(u_view):.1f}% of cohort", "tone": "blue", "icon": "moon"},
+        {"label": "Night & Day Buyers", "value": f"{int((u_view['segment']=='Night and day').sum()):,}", "delta": "Cross-period shoppers", "tone": "pos", "icon": "check"},
         {"label": "Night Repeat Rate", "value": f"{repeat_pct:.2f}%" if len(night_u) else "N/A", "delta": "≥2 night orders", "tone": "pos" if repeat_pct >= 50 else "neu", "value_tone": "pos" if repeat_pct >= 50 else None, "icon": "trending"},
         {"label": "Day Ord / Night User", "value": f"{day_per_night:.2f}", "delta": f"vs {day_per_other:.2f} non-night", "tone": "neu", "icon": "orders"},
     ]
@@ -93,16 +108,16 @@ rows = []
 for label, sub in [
     ("Night customers", night_u),
     ("Customers with no night order", non_night_u),
-    ("Day only", u.loc[u["segment"] == "Day only"]),
-    ("Night only", u.loc[u["segment"] == "Night only"]),
-    ("Night and day", u.loc[u["segment"] == "Night and day"]),
-    ("No order in slice", u.loc[u["segment"] == "No order in slice"]),
+    ("Day only", u_view.loc[u_view["segment"] == "Day only"]),
+    ("Night only", u_view.loc[u_view["segment"] == "Night only"]),
+    ("Night and day", u_view.loc[u_view["segment"] == "Night and day"]),
+    ("No order in slice", u_view.loc[u_view["segment"] == "No order in slice"]),
 ]:
     rows.append(
         {
             "segment": label,
             "customers": len(sub),
-            "share_pct": 100.0 * len(sub) / len(u) if len(u) else 0.0,
+            "share_pct": 100.0 * len(sub) / len(u_view) if len(u_view) else 0.0,
             "day_orders_per_customer": float(sub["flt_day_orders"].mean()) if len(sub) else 0.0,
             "night_orders_per_customer": float(sub["flt_night_orders"].mean()) if len(sub) else 0.0,
             "day_gmv_per_customer": float(sub["flt_day_gmv"].mean()) if len(sub) else 0.0,
@@ -162,4 +177,4 @@ st.dataframe(table.round(3), width="stretch", hide_index=True)
 download_csv_button(table, "cross_day_behaviour_filtered.csv", "Customer Behaviour CSV")
 
 with st.expander("Order-Level Drill-Down (Filtered Delivered Orders)", expanded=False):
-    render_order_drilldown(df_ord, key_prefix="cust")
+    render_order_drilldown(df_ord_view, key_prefix="cust")

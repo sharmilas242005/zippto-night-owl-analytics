@@ -72,8 +72,14 @@ render_kpi_row(
 )
 
 callout(
-    f"<strong>Forecast Scope &amp; Caveat:</strong> Pre-trained forecast curves always use the full 56-day post-launch night series "
-    f"for <strong>{selected_scope}</strong> (all experiment arms combined). {fc_sum['limitations']}",
+    f"<strong>Fixed Training Window &amp; Filter Scope (Important):</strong> "
+    f"Forecast curves and holdout metrics are <strong>precomputed</strong> on the full <strong>{fc_sum['history_days']}-day post-launch night series "
+    f"({fc_sum['history_start']} to {fc_sum['history_end']}, 00:00–03:59 IST, all experiment arms combined)</strong> for <strong>{selected_scope}</strong> "
+    f"with a <strong>{fc_sum['holdout_days']}-day chronological holdout</strong> and <strong>{fc_sum['horizon_days']}-day horizon</strong>.<br/>"
+    f"• <strong>Market Scope / single-city filter:</strong> Switches the displayed forecast series.<br/>"
+    f"• <strong>Experiment Arm filter:</strong> Updates the <em>Actual Historical</em> overlay line only (does <em>not</em> retrain the forecast).<br/>"
+    f"• <strong>Analysis Period / Operating Window / Hour Band filters:</strong> Do <em>not</em> affect the precomputed night forecast.<br/>"
+    f"<span style='color:#64748B;font-size:0.82rem;'><strong>Limitation:</strong> {fc_sum['limitations']}</span>",
     tone="warn",
 )
 

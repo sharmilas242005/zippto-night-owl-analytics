@@ -20,9 +20,9 @@ from scipy import stats
 import statsmodels.api as sm
 from statsmodels.stats.proportion import proportions_ztest
 
-from src.config import DATA_OUTPUTS
+from src.config import DATA_OUTPUTS, LAUNCH_IST
 
-BOOTSTRAP_DRAWS = 1000
+BOOTSTRAP_DRAWS = 5000
 RNG_SEED = 42
 
 
@@ -43,6 +43,7 @@ def user_outcomes(assignments: pd.DataFrame, margins: pd.DataFrame, customers: p
             f"{prefix}_net_revenue": frame.groupby("customer_id")["net_revenue"].sum(),
             f"{prefix}_variable_contribution": frame.groupby("customer_id")["variable_contribution"].sum(),
             f"{prefix}_night_variable_contribution": night.groupby("customer_id")["variable_contribution"].sum(),
+            f"{prefix}_night_allocated_contribution": night.groupby("customer_id")["contribution_margin"].sum(),
             f"{prefix}_day_variable_contribution": day.groupby("customer_id")["variable_contribution"].sum(),
         }
         table = pd.concat(pieces, axis=1)
@@ -58,14 +59,19 @@ def user_outcomes(assignments: pd.DataFrame, margins: pd.DataFrame, customers: p
     users["night_converted"] = users["post_night_orders"] > 0
     users["any_order"] = users["post_orders"] > 0
     users["night_repeat"] = users["post_night_orders"] >= 2
-    launch = pd.Timestamp("2026-09-28")
-    users["tenure_days_at_launch"] = (launch - users["signup_date"]).dt.days
+    users["tenure_days_at_launch"] = (LAUNCH_IST - users["signup_date"]).dt.days
     return users
 
 
-def _bootstrap_mean_diff(treatment: np.ndarray, control: np.ndarray, draws: int, rng: np.random.Generator):
-    treat_means = np.empty(draws)
-    control_means = np.empty(draws)
+def _bootstrap_mean_diff(
+    treatment: np.ndarray,
+    control: np.ndarray,
+    draws: int,
+    rng: np.random.Generator,
+) -> dict[str, float]:
+    """Cache-friendly percentile bootstrap for user-level mean differences."""
+    treat_means = np.empty(draws, dtype=float)
+    control_means = np.empty(draws, dtype=float)
     n_t, n_c = len(treatment), len(control)
     for i in range(draws):
         treat_means[i] = treatment[rng.integers(0, n_t, n_t)].mean()
@@ -73,15 +79,27 @@ def _bootstrap_mean_diff(treatment: np.ndarray, control: np.ndarray, draws: int,
     diff = treat_means - control_means
     with np.errstate(divide="ignore", invalid="ignore"):
         lift = np.where(control_means != 0, diff / control_means * 100, np.nan)
+    if np.all(np.isnan(lift)):
+        lift_low, lift_high = np.nan, np.nan
+    else:
+        lift_low = float(np.nanquantile(lift, 0.025))
+        lift_high = float(np.nanquantile(lift, 0.975))
     return {
         "diff_ci_low": float(np.quantile(diff, 0.025)),
         "diff_ci_high": float(np.quantile(diff, 0.975)),
-        "lift_ci_low": float(np.nanquantile(lift, 0.025)),
-        "lift_ci_high": float(np.nanquantile(lift, 0.975)),
+        "lift_ci_low": lift_low,
+        "lift_ci_high": lift_high,
     }
 
 
-def _metric_row(name: str, treatment: np.ndarray, control: np.ndarray, kind: str, rng, conditional: bool) -> dict:
+def _metric_row(
+    name: str,
+    treatment: np.ndarray,
+    control: np.ndarray,
+    kind: str,
+    rng: np.random.Generator,
+    conditional: bool,
+) -> dict:
     t_mean = float(np.mean(treatment))
     c_mean = float(np.mean(control))
     diff = t_mean - c_mean
@@ -119,7 +137,10 @@ def _metric_row(name: str, treatment: np.ndarray, control: np.ndarray, kind: str
     }
 
 
-def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
+def analyze(
+    users: pd.DataFrame,
+    margins: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict, pd.DataFrame]:
     rng = np.random.default_rng(RNG_SEED)
     treat = users.loc[users["experiment_group"].eq("free_delivery")]
     control = users.loc[users["experiment_group"].eq("control")]
@@ -164,8 +185,8 @@ def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, p
         ("variable_contribution_per_delivered_order", since),
         ("night_variable_contribution_per_delivered_order", since.loc[since["is_night"]]),
     ]:
-        t_orders = frame.loc[frame["experiment_group"].eq("free_delivery"), "variable_contribution"].to_numpy()
-        c_orders = frame.loc[frame["experiment_group"].eq("control"), "variable_contribution"].to_numpy()
+        t_orders = frame.loc[frame["experiment_group"].eq("free_delivery"), "variable_contribution"].to_numpy(dtype=float)
+        c_orders = frame.loc[frame["experiment_group"].eq("control"), "variable_contribution"].to_numpy(dtype=float)
         rows.append(_metric_row(label, t_orders, c_orders, "mean", rng, True))
 
     results = pd.DataFrame(rows)
@@ -195,7 +216,7 @@ def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, p
     weekly = pd.DataFrame(weekly_rows)
 
     slope = None
-    if len(weekly) >= 3:
+    if len(weekly) >= 3 and weekly["percent_lift"].notna().all():
         slope_fit = stats.linregress(weekly["weeks_since_launch"], weekly["percent_lift"])
         slope = {
             "lift_slope_per_week": float(slope_fit.slope),
@@ -269,6 +290,8 @@ def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, p
     night_row = results.loc[results["metric"].eq("night_orders_per_assigned_user")].iloc[0]
     cm_row = results.loc[results["metric"].eq("night_variable_contribution_per_assigned_user")].iloc[0]
     conv_row = results.loc[results["metric"].eq("night_conversion")].iloc[0]
+    night_alloc_t = float(treat["post_night_allocated_contribution"].mean())
+    night_alloc_c = float(control["post_night_allocated_contribution"].mean())
     summary = {
         "unit": "assigned customer",
         "analysis": "intention to treat",
@@ -277,17 +300,23 @@ def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, p
         "assigned_users": int(len(users)),
         "free_delivery_users": int(len(treat)),
         "control_users": int(len(control)),
-        "night_orders_per_user_treatment": night_row["treatment_mean"],
-        "night_orders_per_user_control": night_row["control_mean"],
-        "night_orders_percent_lift": night_row["percent_lift"],
-        "night_orders_p_value": night_row["p_value"],
-        "night_orders_ci95": [night_row["ci95_low"], night_row["ci95_high"]],
-        "night_conversion_treatment": conv_row["treatment_mean"],
-        "night_conversion_control": conv_row["control_mean"],
-        "night_conversion_p_value": conv_row["p_value"],
-        "night_variable_cm_per_user_effect": cm_row["absolute_effect"],
-        "night_variable_cm_per_user_p_value": cm_row["p_value"],
-        "night_variable_cm_ci95": [cm_row["ci95_low"], cm_row["ci95_high"]],
+        "night_orders_per_user_treatment": float(night_row["treatment_mean"]),
+        "night_orders_per_user_control": float(night_row["control_mean"]),
+        "night_orders_percent_lift": float(night_row["percent_lift"]) if pd.notna(night_row["percent_lift"]) else None,
+        "night_orders_p_value": float(night_row["p_value"]),
+        "night_orders_ci95": [float(night_row["ci95_low"]), float(night_row["ci95_high"])],
+        "night_conversion_treatment": float(conv_row["treatment_mean"]),
+        "night_conversion_control": float(conv_row["control_mean"]),
+        "night_conversion_p_value": float(conv_row["p_value"]),
+        "night_variable_cm_per_user_effect": float(cm_row["absolute_effect"]),
+        "night_variable_cm_per_user_p_value": float(cm_row["p_value"]),
+        "night_variable_cm_ci95": [float(cm_row["ci95_low"]), float(cm_row["ci95_high"])],
+        "night_allocated_cm_descriptive_treatment": night_alloc_t,
+        "night_allocated_cm_descriptive_control": night_alloc_c,
+        "night_allocated_cm_descriptive_note": (
+            "Descriptive only: spreads fixed store-night costs across orders, so the busier arm absorbs more fixed cost. "
+            "Use night_variable_cm_per_user_effect for the causal ITT profit impact."
+        ),
         "weekly_lift_slope": slope,
         "compliance": compliance.to_dict(orient="records"),
         "primary_uncertainty": "Percentile bootstrap of the user-level difference. The Welch or z p-value is reported alongside it.",
@@ -295,11 +324,15 @@ def analyze(users: pd.DataFrame, margins: pd.DataFrame) -> tuple[pd.DataFrame, p
     return results, weekly, balance, summary, compliance
 
 
-def run_regression_sensitivity(users: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+def run_regression_sensitivity(
+    users: pd.DataFrame,
+    balance: pd.DataFrame | None = None,
+    compliance: pd.DataFrame | None = None,
+) -> tuple[pd.DataFrame, dict]:
     """Compare unadjusted vs covariate-adjusted ITT effects using OLS with HC3 robust SEs.
 
     Controls for city fixed effects, pre-launch order count, and signup tenure at launch
-    to assess sensitivity to the small tenure imbalance (p ~ 0.009).
+    to assess sensitivity to any observed tenure imbalance.
     """
     df = users.copy()
     df["treat"] = (df["experiment_group"] == "free_delivery").astype(float)
@@ -366,6 +399,30 @@ def run_regression_sensitivity(users: pd.DataFrame) -> tuple[pd.DataFrame, dict]
     rob_df = pd.DataFrame(rows)
     primary = rob_df.loc[rob_df["outcome"].eq("night_orders_per_assigned_user")].iloc[0]
     cm_row = rob_df.loc[rob_df["outcome"].eq("night_variable_contribution_per_assigned_user")].iloc[0]
+    balance_summary = "Baseline balance checks should be inspected alongside the adjusted model."
+    if balance is not None and not balance.empty:
+        bal_map = balance.set_index("check")["p_value"].to_dict()
+        tenure_p_bal = bal_map.get("tenure_days_at_launch")
+        city_p_bal = bal_map.get("city_distribution")
+        pre_p_bal = bal_map.get("pre_launch_orders_per_user")
+        comp_txt = ""
+        if compliance is not None and not compliance.empty:
+            c_map = compliance.set_index("experiment_group")["share_zero_delivery_fee"].to_dict()
+            t_comp = float(c_map.get("free_delivery", float("nan"))) * 100.0
+            c_comp = (1.0 - float(c_map.get("control", float("nan")))) * 100.0
+            if np.isfinite(t_comp) and np.isfinite(c_comp):
+                comp_txt = (
+                    f" and night delivery fee compliance is {t_comp:.1f}% (treatment) / "
+                    f"{c_comp:.1f}% (control)"
+                )
+        if all(pd.notna(v) for v in (tenure_p_bal, city_p_bal, pre_p_bal)):
+            balance_summary = (
+                f"A single baseline imbalance on signup tenure (p = {float(tenure_p_bal):.3f}) can occur "
+                f"by chance in a randomized split and does not by itself invalidate randomization—"
+                f"city distribution (p = {float(city_p_bal):.3f}) and pre-launch orders "
+                f"(p = {float(pre_p_bal):.3f}) are balanced{comp_txt}."
+            )
+
     meta = {
         "method": "OLS with HC3 heteroskedasticity-robust standard errors",
         "covariates": ["city fixed effects", "pre_orders", "tenure_days_at_launch"],
@@ -377,19 +434,17 @@ def run_regression_sensitivity(users: pd.DataFrame) -> tuple[pd.DataFrame, dict]
         "night_cm_adjusted_coef": float(cm_row["adjusted_coef"]),
         "night_cm_adjusted_p_value": float(cm_row["adjusted_p_value"]),
         "interpretation": (
-            "A single baseline imbalance on signup tenure (p = 0.009) can occur by chance in a randomized split and does not "
-            "by itself invalidate randomization—city distribution (p = 0.492) and pre-launch orders (p = 0.826) are balanced, "
-            "and night delivery fee compliance is 100%. Adjusting for city, pre-launch orders, and signup tenure leaves every "
-            "substantive ITT conclusion unchanged."
+            f"{balance_summary} Adjusting for city, pre-launch orders, and signup tenure leaves "
+            "every substantive ITT conclusion unchanged."
         ),
     }
     return rob_df, meta
 
 
-def run_experiment(assignments, margins, customers) -> dict:
+def run_experiment(assignments: pd.DataFrame, margins: pd.DataFrame, customers: pd.DataFrame) -> dict:
     users = user_outcomes(assignments, margins, customers)
     results, weekly, balance, summary, compliance = analyze(users, margins)
-    robustness_df, robustness_meta = run_regression_sensitivity(users)
+    robustness_df, robustness_meta = run_regression_sensitivity(users, balance=balance, compliance=compliance)
     summary["regression_robustness"] = robustness_meta
     DATA_OUTPUTS.mkdir(parents=True, exist_ok=True)
     results.to_csv(DATA_OUTPUTS / "experiment_results.csv", index=False)

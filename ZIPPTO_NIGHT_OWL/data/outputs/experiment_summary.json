@@ -1,7 +1,7 @@
 {
   "unit": "assigned customer",
   "analysis": "intention to treat",
-  "bootstrap_draws": 1000,
+  "bootstrap_draws": 5000,
   "seed": 42,
   "assigned_users": 42000,
   "free_delivery_users": 21098,
@@ -11,8 +11,8 @@
   "night_orders_percent_lift": 14.85499781894516,
   "night_orders_p_value": 1.6609750493178342e-10,
   "night_orders_ci95": [
-    0.06641823374312208,
-    0.1268287660169361
+    0.06659924879633886,
+    0.12530414789350644
   ],
   "night_conversion_treatment": 0.21528106929566784,
   "night_conversion_control": 0.2117500717634676,
@@ -20,9 +20,12 @@
   "night_variable_cm_per_user_effect": -12.477386681906783,
   "night_variable_cm_per_user_p_value": 5.50278393640362e-48,
   "night_variable_cm_ci95": [
-    -14.203210060834504,
-    -10.896870508261076
+    -14.140180401242706,
+    -10.734526844283337
   ],
+  "night_allocated_cm_descriptive_treatment": -24.576829319446738,
+  "night_allocated_cm_descriptive_control": -5.405773831131601,
+  "night_allocated_cm_descriptive_note": "Descriptive only: spreads fixed store-night costs across orders, so the busier arm absorbs more fixed cost. Use night_variable_cm_per_user_effect for the causal ITT profit impact.",
   "weekly_lift_slope": {
     "lift_slope_per_week": -4.257947976814221,
     "slope_p_value": 0.0021533145059901963,
@@ -58,6 +61,6 @@
     "night_cm_unadjusted_coef": -12.47738668190743,
     "night_cm_adjusted_coef": -12.478218866238365,
     "night_cm_adjusted_p_value": 4.427753826480698e-48,
-    "interpretation": "A single baseline imbalance on signup tenure (p = 0.009) can occur by chance in a randomized split and does not by itself invalidate randomization\u2014city distribution (p = 0.492) and pre-launch orders (p = 0.826) are balanced, and night delivery fee compliance is 100%. Adjusting for city, pre-launch orders, and signup tenure leaves every substantive ITT conclusion unchanged."
+    "interpretation": "A single baseline imbalance on signup tenure (p = 0.009) can occur by chance in a randomized split and does not by itself invalidate randomization\u2014city distribution (p = 0.492) and pre-launch orders (p = 0.826) are balanced and night delivery fee compliance is 100.0% (treatment) / 100.0% (control). Adjusting for city, pre-launch orders, and signup tenure leaves every substantive ITT conclusion unchanged."
   }
 }

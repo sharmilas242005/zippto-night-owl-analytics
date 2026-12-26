@@ -1,5 +1,7 @@
 -- Twelve business questions. Definitions match questions.md.
--- Night hours are 0, 1, 2 and 3. Since launch is on or after 2026-09-28 00:00 IST.
+-- Night = 00:00-03:59 IST (hours 0, 1, 2, 3). Day = 04:00-23:59 IST (stores closed 04:00-05:59 IST).
+-- Since launch = on or after 2026-09-28 00:00:00 IST.
+-- Q6 and Q7 (contribution margin) are implemented in sql/03_unit_economics.sql.
 -- Paths are relative to the project root.
 
 CREATE OR REPLACE VIEW orders AS

@@ -172,8 +172,8 @@ def _generate_figures(d: dict) -> dict[str, Path]:
     fig, ax = plt.subplots(figsize=(7.2, 2.75), dpi=200)
     bar_c = [HEX_INDIGO if bool(x) else HEX_SKY for x in hdf["is_night"]]
     ax.bar(hdf["hour"], hdf["orders"], color=bar_c, width=0.72)
-    ax.axvspan(-0.5, 3.5, color="#EEF2FF", alpha=0.6, zorder=0, label="Night (00–04 IST)")
-    ax.axvspan(3.5, 5.5, color="#F1F5F9", alpha=0.9, zorder=0, label="Closed (04–06 IST)")
+    ax.axvspan(-0.5, 3.5, color="#EEF2FF", alpha=0.6, zorder=0, label="Night (00:00–03:59 IST)")
+    ax.axvspan(3.5, 5.5, color="#F1F5F9", alpha=0.9, zorder=0, label="Closed (04:00–05:59 IST, Day window)")
     ax.set_xticks(range(0, 24))
     _style_ax(ax, "Post-Launch Hourly Delivered Orders (IST)", "Orders", "Hour of Day (IST)")
     ax.legend(fontsize=7.2, frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.24), ncol=2)
@@ -443,7 +443,8 @@ def generate_final_report(d: dict, figs: dict[str, Path]) -> Path:
     story.append(Paragraph("1. Executive Summary & Business Problem", st["h1"]))
     story.append(
         Paragraph(
-            "Zippto launched midnight-to-4 AM grocery delivery (00:00–04:00 IST) eight weeks ago (28 September 2026) "
+            "Zippto launched midnight-to-4 AM grocery delivery (Night = 00:00–03:59 IST; Day = 04:00–23:59 IST, stores closed 04:00–05:59 IST) "
+            "eight weeks ago (28 September 2026) "
             "across four Indian metro markets using 16 night-enabled dark stores (4 of 7 stores per city). Simultaneously, "
             "Zippto ran a randomized A/B test waiving the INR 25 night delivery fee for half of its 42,000 customers. "
             "The CFO suspects night operations burn cash; Growth believes midnight access builds enduring customer habits. "
@@ -621,7 +622,7 @@ def generate_final_report(d: dict, figs: dict[str, Path]) -> Path:
         ["Sensitivity: CM After 22% Refund Reversal", f"INR {n['contribution_after_refund_reversal']:,.0f} (INR {n['contribution_after_refund_reversal']/n['orders']:.2f}/ord)", f"INR {day['contribution_after_refund_reversal']:,.0f} (+INR {day['contribution_after_refund_reversal']/day['orders']:.2f}/ord)"],
         ["Memo: Refunded GMV (linked to parent)", f"INR {n['refunds']:,.0f} (2.72%)", f"INR {day['refunds']:,.0f} (1.81%)"],
     ]
-    story.append(_styled_table(["Line Item", "Night (00–04 IST)", "Day (06–24 IST)"], pnl_rows, [W * 0.42, W * 0.29, W * 0.29], st, 6.8))
+    story.append(_styled_table(["Line Item", "Night (00:00–03:59 IST)", "Day (04:00–23:59 IST)"], pnl_rows, [W * 0.42, W * 0.29, W * 0.29], st, 6.8))
 
     story.append(PageBreak())
 
@@ -630,15 +631,19 @@ def generate_final_report(d: dict, figs: dict[str, Path]) -> Path:
     story.append(Paragraph("5. Free-Delivery A/B Experiment (Intention-to-Treat)", st["h1"]))
     story.append(
         Paragraph(
-            "All 42,000 assigned customers are analyzed at the user level (zero-order customers retained in every ITT denominator). "
+            f"All 42,000 assigned customers are analyzed at the user level (zero-order customers retained in every ITT denominator; "
+            f"<b>{exp['bootstrap_draws']:,}-draw</b> percentile bootstrap, seed {exp['seed']}). "
             "Compliance is <b>100%</b>: all 15,754 night orders in <i>free_delivery</i> paid INR 0 fee; all 13,589 night orders in "
             "<i>control</i> paid INR 25. Randomization checks pass on assignment split (50.23% vs 49.77%), city distribution (p=0.492), "
             "and pre-launch orders/user (p=0.826). Note a small imbalance in signup tenure (253.6 vs 256.6 days, p=0.009), "
-            "likely benign given balanced pre-launch ordering, but flagged transparently.",
+            "which does not invalidate randomization; covariate adjustment below confirms conclusions hold. "
+            f"<i>Note:</i> Because night store costs are fixed across arms, causal profit effect uses variable CM; "
+            f"order-allocated night CM/user (descriptive only) is INR {exp['night_allocated_cm_descriptive_treatment']:.2f} (T) vs "
+            f"INR {exp['night_allocated_cm_descriptive_control']:.2f} (C).",
             st["body"],
         )
     )
-    story.append(Image(str(figs["experiment"]), width=W, height=W * 2.95 / 7.4))
+    story.append(Image(str(figs["experiment"]), width=W, height=W * 2.65 / 7.4))
     story.append(Spacer(1, 3 * mm))
 
     exp_rows = []

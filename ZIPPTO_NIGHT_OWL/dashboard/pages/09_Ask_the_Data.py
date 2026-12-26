@@ -67,9 +67,21 @@ def run_safe_sql(sql: str) -> tuple[pd.DataFrame, float]:
 
 QA_LIBRARY = [
     {
+        "tag": "Volume",
+        "keywords": ["how many delivered night", "delivered night orders", "night order count", "total night orders"],
+        "question": "How many delivered night orders were there?",
+        "definition": "Count of cleaned delivered orders placed between 00:00 and 03:59 IST on or after 2026-09-28 00:00 IST (all 16 weeks contain 0 pre-launch night orders).",
+        "sql": """SELECT COUNT(*) AS delivered_night_orders,
+       ROUND(SUM(gmv), 2) AS gross_gmv_inr,
+       ROUND(AVG(gmv), 2) AS night_aov_inr
+FROM delivered
+WHERE since_launch AND is_night;""",
+        "source": "cleaned_orders.parquet (DELIVERED)",
+    },
+    {
         "tag": "Profitability",
-        "keywords": ["loses the most", "worst city", "negative contribution", "most money"],
-        "question": "Which city loses the most money at night?",
+        "keywords": ["loses the most", "worst city", "worst night contribution", "negative contribution", "most money", "worst margin"],
+        "question": "Which city has the worst night contribution margin?",
         "definition": "Fully loaded contribution margin per night order = (variable contribution − city store-night fixed cost) / night orders.",
         "sql": """SELECT city,
        COUNT(*) AS night_orders,
@@ -82,11 +94,27 @@ ORDER BY cm_per_night_order ASC;""",
         "source": "orders_enriched.parquet + store_night_costs.csv",
     },
     {
+        "tag": "Unit Economics",
+        "keywords": ["why is night", "negative after store", "store cost", "variable vs", "break-even", "burn cash"],
+        "question": "Why is night contribution margin negative after store costs?",
+        "definition": "Decomposition of post-launch night orders comparing variable contribution (Net Revenue − Rider − Packaging) against fixed night-store overhead across all 896 enabled store-nights (16 stores × 56 nights × ₹2,300).",
+        "sql": """SELECT COUNT(*) AS night_orders,
+       ROUND(AVG(net_revenue), 2) AS net_rev_per_order,
+       ROUND(AVG(rider_cost), 2) AS rider_cost_per_order,
+       ROUND(AVG(packaging_cost), 2) AS packaging_per_order,
+       ROUND(AVG(variable_contribution), 2) AS variable_cm_per_order,
+       ROUND((SELECT SUM(store_night_cost) FROM store_nights) / COUNT(*), 2) AS fixed_store_cost_per_order,
+       ROUND((SUM(variable_contribution) - (SELECT SUM(store_night_cost) FROM store_nights)) / COUNT(*), 2) AS fully_loaded_cm_per_order
+FROM enriched
+WHERE since_launch AND is_night;""",
+        "source": "orders_enriched.parquet + store_night_costs.csv",
+    },
+    {
         "tag": "Basket Size",
-        "keywords": ["night aov", "average order value", "basket"],
-        "question": "What is the night AOV?",
-        "definition": "Mean delivered GMV (before refunds and discounts) since launch by operating period.",
-        "sql": """SELECT CASE WHEN is_night THEN 'Night (00–04 IST)' ELSE 'Day (04–24 IST)' END AS period,
+        "keywords": ["night aov", "day aov", "compare night and day aov", "average order value", "basket", "aov"],
+        "question": "Compare night and day AOV.",
+        "definition": "Mean delivered GMV (before refunds and discounts) since launch by operating period (Night = 00:00–03:59 IST; Day = 04:00–23:59 IST).",
+        "sql": """SELECT CASE WHEN is_night THEN 'Night (00:00–03:59 IST)' ELSE 'Day (04:00–23:59 IST)' END AS period,
        COUNT(*) AS orders,
        ROUND(AVG(gmv), 2) AS aov_inr
 FROM delivered
@@ -97,8 +125,8 @@ ORDER BY 1;""",
     },
     {
         "tag": "Experiment",
-        "keywords": ["free delivery", "profitable", "experiment", "lift"],
-        "question": "Is free delivery profitable?",
+        "keywords": ["free delivery", "free-delivery", "profitable", "experiment", "lift"],
+        "question": "What is the free-delivery experiment lift?",
         "definition": "Intention-to-treat comparison of night orders and variable contribution per assigned user (all 42,000 users in denominators).",
         "sql": """WITH user_night AS (
     SELECT customer_id,
@@ -107,15 +135,23 @@ ORDER BY 1;""",
     FROM enriched
     WHERE since_launch AND is_night
     GROUP BY customer_id
+),
+arms AS (
+    SELECT a.experiment_group,
+           COUNT(*) AS assigned_users,
+           SUM(COALESCE(u.night_orders, 0)) * 1.0 / COUNT(*) AS night_orders_per_user,
+           SUM(COALESCE(u.night_var_cm, 0)) * 1.0 / COUNT(*) AS night_var_cm_per_user
+    FROM assignments a
+    LEFT JOIN user_night u USING (customer_id)
+    GROUP BY a.experiment_group
 )
-SELECT a.experiment_group,
-       COUNT(*) AS assigned_users,
-       ROUND(SUM(COALESCE(u.night_orders, 0)) * 1.0 / COUNT(*), 4) AS night_orders_per_user,
-       ROUND(SUM(COALESCE(u.night_var_cm, 0)) * 1.0 / COUNT(*), 2) AS night_var_cm_per_user
-FROM assignments a
-LEFT JOIN user_night u USING (customer_id)
-GROUP BY a.experiment_group
-ORDER BY a.experiment_group;""",
+SELECT experiment_group,
+       assigned_users,
+       ROUND(night_orders_per_user, 4) AS night_orders_per_user,
+       ROUND(night_var_cm_per_user, 2) AS night_var_cm_per_user,
+       ROUND(100.0 * (night_orders_per_user / (SELECT night_orders_per_user FROM arms WHERE experiment_group = 'control') - 1), 2) AS lift_pct_vs_control
+FROM arms
+ORDER BY experiment_group;""",
         "source": "cleaned_assignments.parquet + orders_enriched.parquet",
     },
     {
@@ -245,19 +281,22 @@ if display_q:
     ql = display_q.lower()
     matched = next((item for item in QA_LIBRARY if any(kw in ql for kw in item["keywords"])), None)
     if matched:
-        with st.spinner("Executing verified read-only DuckDB query..."):
-            df_res, elapsed_ms = run_safe_sql(matched["sql"])
-        st.markdown(
-            f'<div class="zno-chat-bot">'
-            f'<div class="zno-chat-meta" style="color:#0F766E;">Verified DuckDB Response · {elapsed_ms:.0f} ms · Source: {matched["source"]}</div>'
-            f'<strong>{matched["question"]}</strong><br/>'
-            f'<span style="color:#64748B;font-size:0.82rem;">Definition: {matched["definition"]}</span>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-        st.dataframe(df_res, width="stretch", hide_index=True)
-        with st.expander("Inspect Verified SQL Query", expanded=True):
-            st.code(matched["sql"], language="sql")
+        try:
+            with st.spinner("Executing verified read-only DuckDB query..."):
+                df_res, elapsed_ms = run_safe_sql(matched["sql"])
+            st.markdown(
+                f'<div class="zno-chat-bot">'
+                f'<div class="zno-chat-meta" style="color:#0F766E;">Verified DuckDB Response · {elapsed_ms:.0f} ms · Source: {matched["source"]}</div>'
+                f'<strong>{matched["question"]}</strong><br/>'
+                f'<span style="color:#64748B;font-size:0.82rem;">Definition: {matched["definition"]}</span>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            st.dataframe(df_res, width="stretch", hide_index=True)
+            with st.expander("Inspect Verified SQL Query", expanded=True):
+                st.code(matched["sql"], language="sql")
+        except Exception as exc:
+            st.error(f"Could not execute verified query: {exc}")
     else:
         st.markdown(
             '<div class="zno-chat-bot" style="border-left-color:#D97706;">'
